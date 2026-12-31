@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, DragEndEvent, DragStartEvent, closestCenter } from "@dnd-kit/core";
 import { SortableContext, horizontalListSortingStrategy, arrayMove } from "@dnd-kit/sortable";
+import { EventTabType } from "../../types/event";
 import { ParticipantItem, GroupItem } from "../../types/participant";
 import { useEventStore } from "../../store/useEventStore";
 import { ROLE_ORDER } from "./participantConstants";
@@ -12,11 +13,12 @@ import { AddParticipantModal } from "./AddParticipantModal";
 
 interface ParticipantTabProps {
   eventId: string;
+  tabId: string;
 }
 
-export const ParticipantTab = ({ eventId }: ParticipantTabProps) => {
+export const ParticipantTab = ({ eventId, tabId }: ParticipantTabProps) => {
   const {
-    events,
+    eventTabs,
     groups,
     participants,
     fetchGroups,
@@ -35,9 +37,12 @@ export const ParticipantTab = ({ eventId }: ParticipantTabProps) => {
   const [activeParticipant, setActiveParticipant] = useState<ParticipantItem | null>(null);
   const [activeGroup, setActiveGroup] = useState<GroupItem | null>(null);
 
-  // Check event setting
-  const currentEvent = events.find((e) => e.id === eventId);
-  const groupsEnabled = currentEvent?.settings?.groupsEnabled ?? true;
+  // Check participant tab setting
+  const currentTab = eventTabs[eventId]?.find((t) => t.id === tabId);
+  const groupsEnabled =
+    currentTab?.tabType === EventTabType.Participant
+      ? (currentTab.settings?.groupsEnabled ?? true)
+      : true;
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -48,11 +53,11 @@ export const ParticipantTab = ({ eventId }: ParticipantTabProps) => {
   );
 
   useEffect(() => {
-    if (eventId) {
-      fetchGroups(eventId);
-      fetchParticipants(eventId);
+    if (eventId && tabId) {
+      fetchGroups(tabId);
+      fetchParticipants(tabId);
     }
-  }, [eventId, fetchGroups, fetchParticipants]);
+  }, [eventId, tabId, fetchGroups, fetchParticipants]);
 
   // Filter participants by search query
   const filteredParticipants = useMemo(() => {
@@ -238,7 +243,7 @@ export const ParticipantTab = ({ eventId }: ParticipantTabProps) => {
         isOpen={isGroupModalOpen}
         onClose={() => setIsGroupModalOpen(false)}
         onSubmit={async (name) => {
-          await createGroup({ id: crypto.randomUUID(), eventId, name });
+          await createGroup({ id: crypto.randomUUID(), eventId: tabId, name });
         }}
       />
 
@@ -249,7 +254,7 @@ export const ParticipantTab = ({ eventId }: ParticipantTabProps) => {
         onSubmit={async (data) => {
           await createParticipant({
             id: crypto.randomUUID(),
-            eventId,
+            eventId: tabId,
             ...data,
             groupId: groupsEnabled ? data.groupId : null,
           });

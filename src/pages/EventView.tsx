@@ -217,7 +217,7 @@ export const EventView = ({ event, onBack, onDelete }: EventViewProps) => {
         {currentTab?.type === "schedule" && <ScheduleTab event={event} />}
         {currentTab?.type === "budget" && <BudgetTab />}
         {currentTab?.type === "committee" && <CommitteeTab />}
-        {currentTab?.type === "participant" && <ParticipantTab eventId={event.id} />}
+        {currentTab?.type === "participant" && <ParticipantTab eventId={event.id} tabId={currentTab.id} />}
       </main>
 
       {/* Confirmation Modal */}

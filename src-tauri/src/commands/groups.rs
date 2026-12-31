@@ -6,7 +6,7 @@ use crate::models::{DbState, GroupItem};
 pub fn get_groups(state: State<DbState>, event_id: String) -> Result<Vec<GroupItem>, String> {
     let conn = state.0.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn
-        .prepare("SELECT id, event_id, name, position FROM groups WHERE event_id = ?1 ORDER BY position ASC, rowid ASC")
+        .prepare("SELECT id, event_tab_id, name, position FROM groups WHERE event_tab_id = ?1 ORDER BY position ASC, rowid ASC")
         .map_err(|e| e.to_string())?;
 
     let group_iter = stmt
@@ -34,7 +34,7 @@ pub fn create_group(state: State<DbState>, mut item: GroupItem) -> Result<(), St
     if item.position == 0 {
         let max_pos: Option<i64> = conn
             .query_row(
-                "SELECT MAX(position) FROM groups WHERE event_id = ?1",
+                "SELECT MAX(position) FROM groups WHERE event_tab_id = ?1",
                 params![item.event_id],
                 |row| row.get(0),
             )
@@ -44,7 +44,7 @@ pub fn create_group(state: State<DbState>, mut item: GroupItem) -> Result<(), St
     }
 
     conn.execute(
-        "INSERT INTO groups (id, event_id, name, position) VALUES (?1, ?2, ?3, ?4)",
+        "INSERT INTO groups (id, event_tab_id, name, position) VALUES (?1, ?2, ?3, ?4)",
         params![item.id, item.event_id, item.name, item.position],
     )
     .map_err(|e| e.to_string())?;
@@ -88,7 +88,7 @@ pub fn delete_group(state: State<DbState>, id: String) -> Result<(), String> {
 
     let info: Option<(String, i64)> = tx
         .query_row(
-            "SELECT event_id, position FROM groups WHERE id = ?1",
+            "SELECT event_tab_id, position FROM groups WHERE id = ?1",
             params![id],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
@@ -100,7 +100,7 @@ pub fn delete_group(state: State<DbState>, id: String) -> Result<(), String> {
             .map_err(|e| e.to_string())?;
 
         tx.execute(
-            "UPDATE groups SET position = position - 1 WHERE event_id = ?1 AND position > ?2",
+            "UPDATE groups SET position = position - 1 WHERE event_tab_id = ?1 AND position > ?2",
             params![event_id, pos],
         )
         .map_err(|e| e.to_string())?;
