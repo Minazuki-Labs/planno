@@ -9,7 +9,7 @@ pub struct ParticipantTabSettings {
     pub groups_enabled: bool,
 }
 
-impl Default for EventSettings {
+impl Default for ParticipantTabSettings {
     fn default() -> Self {
         Self {
             groups_enabled: true,

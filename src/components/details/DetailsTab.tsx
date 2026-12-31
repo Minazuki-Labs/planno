@@ -32,8 +32,10 @@ const formatTimestampToDisplay = (timestampStr: string): string => {
   });
 };
 
+const EMPTY_TABS: EventTabItem[] = [];
+
 export const DetailsTab = ({ event, onDelete, onUpdate }: DetailsTabProps) => {
-  const eventTabs = useEventStore((state) => state.eventTabs[event.id] || []);
+  const eventTabs = useEventStore((state) => state.eventTabs[event.id] ?? EMPTY_TABS);
   const fetchEventTabs = useEventStore((state) => state.fetchEventTabs);
   const createTab = useEventStore((state) => state.createTab);
   const deleteTab = useEventStore((state) => state.deleteTab);

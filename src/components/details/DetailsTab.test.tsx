@@ -1,17 +1,25 @@
-import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { mockIPC } from "@tauri-apps/api/mocks";
 import userEvent from "@testing-library/user-event";
 import { DetailsTab } from "./DetailsTab";
 import { EventItem } from "../../types/event";
 
 describe("DetailsTab", () => {
+  beforeEach(() => {
+    mockIPC((cmd) => {
+      if (cmd === "get_event_tabs") {
+        return [];
+      }
+    });
+  });
+
   const sampleEvent: EventItem = {
     id: "evt-1",
     name: "Tech Summit 2026",
     eventDate: "2026/09/15",
     lastEdited: "2026-09-01T10:00:00.000Z",
     location: "Auditorium A",
-    settings: { groupsEnabled: true },
   };
 
   it("renders event details correctly in view mode", () => {
@@ -23,20 +31,7 @@ describe("DetailsTab", () => {
     expect(screen.getByText("Tech Summit 2026")).toBeInTheDocument();
     expect(screen.getByText("Auditorium A")).toBeInTheDocument();
     expect(screen.getByText("2026/09/15")).toBeInTheDocument();
-    expect(screen.getByText("Groups")).toBeInTheDocument();
-  });
-
-  it("toggles groups module setting and triggers onUpdate", () => {
-    const onUpdate = vi.fn();
-    const onDelete = vi.fn();
-
-    render(<DetailsTab event={sampleEvent} onUpdate={onUpdate} onDelete={onDelete} />);
-
-    const toggleButton = screen.getByRole("switch");
-    fireEvent.click(toggleButton);
-
-    expect(onUpdate).toHaveBeenCalledTimes(1);
-    expect(onUpdate.mock.calls[0][0].settings.groupsEnabled).toBe(false);
+    expect(screen.getByText("Tabs Settings")).toBeInTheDocument();
   });
 
   it("switches to editing mode, modifies name, and saves changes", async () => {
