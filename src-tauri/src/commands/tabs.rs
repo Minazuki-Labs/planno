@@ -217,7 +217,26 @@ mod tests {
             .unwrap();
         assert_eq!(updated_label, "Roster");
 
-        // Deleting tab cascades to groups and participants
+        // Insert an activity referencing the schedule tab
+        conn.execute(
+            "INSERT INTO activities (id, event_tab_id, title, day_date, start_time, end_time, color, description, person_in_charge) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params!["act-1", "tab-1", "Opening", "2026-12-31", "09:00", "10:00", "#6366f1", "Welcome", "Host"],
+        )
+        .unwrap();
+        let activity_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM activities WHERE event_tab_id = ?1", params!["tab-1"], |r| r.get(0))
+            .unwrap();
+        assert_eq!(activity_count, 1);
+
+        // Deleting schedule tab cascades to activities
+        conn.execute("DELETE FROM event_tabs WHERE id = ?1", params!["tab-1"])
+            .unwrap();
+        let activity_count_after: i64 = conn
+            .query_row("SELECT COUNT(*) FROM activities WHERE event_tab_id = ?1", params!["tab-1"], |r| r.get(0))
+            .unwrap();
+        assert_eq!(activity_count_after, 0);
+
+        // Deleting participant tab cascades to groups and participants
         conn.execute("DELETE FROM event_tabs WHERE id = ?1", params!["tab-2"])
             .unwrap();
         let group_count: i64 = conn
