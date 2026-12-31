@@ -214,7 +214,7 @@ export const EventView = ({ event, onBack, onDelete }: EventViewProps) => {
             onUpdate={async (updated) => { await updateEvent(updated); }} 
           />
         )}
-        {currentTab?.type === "schedule" && <ScheduleTab event={event} />}
+        {currentTab?.type === "schedule" && <ScheduleTab event={event} tabId={currentTab.id} />}
         {currentTab?.type === "budget" && <BudgetTab />}
         {currentTab?.type === "committee" && <CommitteeTab />}
         {currentTab?.type === "participant" && <ParticipantTab eventId={event.id} tabId={currentTab.id} />}
