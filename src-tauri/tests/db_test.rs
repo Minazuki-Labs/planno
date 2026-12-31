@@ -12,10 +12,10 @@ fn test_init_db_creates_tables() {
     let conn = setup_test_db();
 
     let mut stmt = conn
-        .prepare("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('events', 'activities', 'groups', 'participants')")
+        .prepare("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('events', 'event_tabs', 'activities', 'groups', 'participants')")
         .expect("Query failed");
     let count: i64 = stmt.query_row([], |row| row.get(0)).unwrap();
-    assert_eq!(count, 4);
+    assert_eq!(count, 5);
 }
 
 #[test]
@@ -24,8 +24,8 @@ fn test_event_crud_operations() {
 
     // Create event
     conn.execute(
-        "INSERT INTO events (id, name, event_date, last_edited, location, settings) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        params!["e1", "Hackathon", "2026/10/01", "2026-09-01T00:00:00Z", "Hall B", r#"{"groupsEnabled":true}"#],
+        "INSERT INTO events (id, name, event_date, last_edited, location) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params!["e1", "Hackathon", "2026/10/01", "2026-09-01T00:00:00Z", "Hall B"],
     ).unwrap();
 
     // Query event
@@ -56,35 +56,45 @@ fn test_event_crud_operations() {
 fn test_cascade_delete_on_event() {
     let conn = setup_test_db();
 
-    // Insert event
+    // Insert event and tabs
     conn.execute(
-        "INSERT INTO events (id, name, event_date, last_edited, location, settings) VALUES ('e1', 'Camp', '2026/07/01', 'now', 'Site A', '{}')",
+        "INSERT INTO events (id, name, event_date, last_edited, location) VALUES ('e1', 'Camp', '2026/07/01', 'now', 'Site A')",
+        [],
+    ).unwrap();
+    conn.execute(
+        "INSERT INTO event_tabs (id, event_id, tab_type, label, position, settings) VALUES ('t_sched', 'e1', 'schedule', 'Schedule', 0, '{}')",
+        [],
+    ).unwrap();
+    conn.execute(
+        "INSERT INTO event_tabs (id, event_id, tab_type, label, position, settings) VALUES ('t_part', 'e1', 'participant', 'Participants', 1, '{}')",
         [],
     ).unwrap();
 
-    // Insert activity, group, participant referencing event 'e1'
+    // Insert activity, group, participant referencing event tabs
     conn.execute(
-        "INSERT INTO activities (id, event_id, title, day_date, start_time, end_time, color) VALUES ('a1', 'e1', 'Intro', '2026-07-01', '09:00', '10:00', 'blue')",
+        "INSERT INTO activities (id, event_tab_id, title, day_date, start_time, end_time, color) VALUES ('a1', 't_sched', 'Intro', '2026-07-01', '09:00', '10:00', 'blue')",
         [],
     ).unwrap();
 
     conn.execute(
-        "INSERT INTO groups (id, event_id, name, position) VALUES ('g1', 'e1', 'Group 1', 0)",
+        "INSERT INTO groups (id, event_tab_id, name, position) VALUES ('g1', 't_part', 'Group 1', 0)",
         [],
     ).unwrap();
 
     conn.execute(
-        "INSERT INTO participants (id, event_id, group_id, name, role) VALUES ('p1', 'e1', 'g1', 'Alice', 'leader')",
+        "INSERT INTO participants (id, event_tab_id, group_id, name, role) VALUES ('p1', 't_part', 'g1', 'Alice', 'leader')",
         [],
     ).unwrap();
 
     // Deleting the event must cascade delete all associated records
     conn.execute("DELETE FROM events WHERE id = 'e1'", []).unwrap();
 
-    let act_count: i64 = conn.query_row("SELECT count(*) FROM activities WHERE event_id = 'e1'", [], |r| r.get(0)).unwrap();
-    let grp_count: i64 = conn.query_row("SELECT count(*) FROM groups WHERE event_id = 'e1'", [], |r| r.get(0)).unwrap();
-    let part_count: i64 = conn.query_row("SELECT count(*) FROM participants WHERE event_id = 'e1'", [], |r| r.get(0)).unwrap();
+    let tab_count: i64 = conn.query_row("SELECT count(*) FROM event_tabs WHERE event_id = 'e1'", [], |r| r.get(0)).unwrap();
+    let act_count: i64 = conn.query_row("SELECT count(*) FROM activities WHERE event_tab_id = 't_sched'", [], |r| r.get(0)).unwrap();
+    let grp_count: i64 = conn.query_row("SELECT count(*) FROM groups WHERE event_tab_id = 't_part'", [], |r| r.get(0)).unwrap();
+    let part_count: i64 = conn.query_row("SELECT count(*) FROM participants WHERE event_tab_id = 't_part'", [], |r| r.get(0)).unwrap();
 
+    assert_eq!(tab_count, 0);
     assert_eq!(act_count, 0);
     assert_eq!(grp_count, 0);
     assert_eq!(part_count, 0);
@@ -95,17 +105,21 @@ fn test_group_delete_sets_participant_group_id_null() {
     let conn = setup_test_db();
 
     conn.execute(
-        "INSERT INTO events (id, name, event_date, last_edited, location, settings) VALUES ('e1', 'Camp', '2026/07/01', 'now', 'Site A', '{}')",
+        "INSERT INTO events (id, name, event_date, last_edited, location) VALUES ('e1', 'Camp', '2026/07/01', 'now', 'Site A')",
+        [],
+    ).unwrap();
+    conn.execute(
+        "INSERT INTO event_tabs (id, event_id, tab_type, label, position, settings) VALUES ('t_part', 'e1', 'participant', 'Participants', 0, '{}')",
         [],
     ).unwrap();
 
     conn.execute(
-        "INSERT INTO groups (id, event_id, name, position) VALUES ('g1', 'e1', 'Alpha', 0)",
+        "INSERT INTO groups (id, event_tab_id, name, position) VALUES ('g1', 't_part', 'Alpha', 0)",
         [],
     ).unwrap();
 
     conn.execute(
-        "INSERT INTO participants (id, event_id, group_id, name, role) VALUES ('p1', 'e1', 'g1', 'Bob', 'member')",
+        "INSERT INTO participants (id, event_tab_id, group_id, name, role) VALUES ('p1', 't_part', 'g1', 'Bob', 'member')",
         [],
     ).unwrap();
 
@@ -124,20 +138,24 @@ fn test_participant_role_check_constraint() {
     let conn = setup_test_db();
 
     conn.execute(
-        "INSERT INTO events (id, name, event_date, last_edited, location, settings) VALUES ('e1', 'Summit', '2026/09/01', 'now', 'Room 1', '{}')",
+        "INSERT INTO events (id, name, event_date, last_edited, location) VALUES ('e1', 'Summit', '2026/09/01', 'now', 'Room 1')",
+        [],
+    ).unwrap();
+    conn.execute(
+        "INSERT INTO event_tabs (id, event_id, tab_type, label, position, settings) VALUES ('t_part', 'e1', 'participant', 'Participants', 0, '{}')",
         [],
     ).unwrap();
 
     // Valid role 'leader' should succeed
     let res = conn.execute(
-        "INSERT INTO participants (id, event_id, name, role) VALUES ('p1', 'e1', 'Charlie', 'leader')",
+        "INSERT INTO participants (id, event_tab_id, name, role) VALUES ('p1', 't_part', 'Charlie', 'leader')",
         [],
     );
     assert!(res.is_ok());
 
     // Invalid role 'admin' should fail CHECK constraint
     let invalid_res = conn.execute(
-        "INSERT INTO participants (id, event_id, name, role) VALUES ('p2', 'e1', 'Dave', 'admin')",
+        "INSERT INTO participants (id, event_tab_id, name, role) VALUES ('p2', 't_part', 'Dave', 'admin')",
         [],
     );
     assert!(invalid_res.is_err());

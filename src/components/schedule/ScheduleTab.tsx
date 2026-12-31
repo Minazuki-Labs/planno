@@ -16,9 +16,10 @@ import {
 
 interface ScheduleTabProps {
   event: EventItem;
+  tabId: string;
 }
 
-export const ScheduleTab = ({ event }: ScheduleTabProps) => {
+export const ScheduleTab = ({ event, tabId }: ScheduleTabProps) => {
   const { activities, fetchActivities, createActivity, deleteActivity, undoActivity, updateActivity } = useEventStore();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState<{ dayDate: string; startTime: string; endTime: string } | null>(null);
@@ -41,8 +42,8 @@ export const ScheduleTab = ({ event }: ScheduleTabProps) => {
   };
 
   useEffect(() => {
-    fetchActivities(event.id);
-  }, [event.id, fetchActivities]);
+    fetchActivities(tabId);
+  }, [tabId, fetchActivities]);
 
   // Keyboard shortcut for undo
   useEffect(() => {
@@ -64,9 +65,9 @@ export const ScheduleTab = ({ event }: ScheduleTabProps) => {
 
   // Auto-scroll to earliest activity on event change
   useEffect(() => {
-    if (lastScrolledEventIdRef.current === event.id || !activities?.length || !scrollContainerRef.current) return;
+    if (lastScrolledEventIdRef.current === tabId || !activities?.length || !scrollContainerRef.current) return;
 
-    const currentEventActivities = activities.filter((act) => act.eventId === event.id);
+    const currentEventActivities = activities.filter((act) => act.eventId === tabId);
     if (!currentEventActivities.length) return;
 
     const earliestTop = currentEventActivities.reduce((minTop, act) => {
@@ -76,9 +77,9 @@ export const ScheduleTab = ({ event }: ScheduleTabProps) => {
 
     if (earliestTop !== Infinity) {
       scrollContainerRef.current.scrollTo({ top: Math.max(0, earliestTop - 40), behavior: "smooth" });
-      lastScrolledEventIdRef.current = event.id;
+      lastScrolledEventIdRef.current = tabId;
     }
-  }, [activities, event.id]);
+  }, [activities, tabId]);
 
   const handleCreateActivity = async (newActivity: ActivityItem) => {
     await createActivity(newActivity);
@@ -165,7 +166,7 @@ export const ScheduleTab = ({ event }: ScheduleTabProps) => {
       {/* Add Activity Modal */}
       <CreateActivityModal
         isOpen={isModalOpen}
-        eventId={event.id}
+        eventId={tabId}
         availableDays={eventDays}
         existingActivities={activities}
         initialDayDate={selectedSlot?.dayDate}

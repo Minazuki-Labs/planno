@@ -10,7 +10,6 @@ describe("eventSlice", () => {
     eventDate: "2026/08/10",
     lastEdited: "2026-08-01T00:00:00Z",
     location: "Camp Site",
-    settings: { groupsEnabled: true },
   };
 
   beforeEach(() => {
@@ -126,19 +125,5 @@ describe("eventSlice", () => {
 
     expect(useEventStore.getState().events[0].name).toBe("Camp 2026 Updated");
     expect(updatedPayload).toEqual({ item: updatedEvent });
-  });
-
-  it("updates event settings in store and calls update_event_settings IPC", async () => {
-    useEventStore.setState({ events: [sampleEvent] });
-
-    mockIPC((cmd) => {
-      if (cmd === "update_event_settings") {
-        return undefined;
-      }
-    });
-
-    await useEventStore.getState().updateEventSettings("evt-1", { groupsEnabled: false });
-
-    expect(useEventStore.getState().events[0].settings.groupsEnabled).toBe(false);
   });
 });

@@ -4,12 +4,12 @@ use std::sync::Mutex;
 
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct EventSettings {
+pub struct ParticipantTabSettings {
     #[serde(default = "default_true")]
     pub groups_enabled: bool,
 }
 
-impl Default for EventSettings {
+impl Default for ParticipantTabSettings {
     fn default() -> Self {
         Self {
             groups_enabled: true,
@@ -29,8 +29,48 @@ pub struct EventItem {
     pub event_date: String,
     pub last_edited: String,
     pub location: Option<String>,
-    #[serde(default)]
-    pub settings: EventSettings,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum EventTabType {
+    Schedule,
+    Participant,
+    Budget,
+    Committee,
+}
+
+impl EventTabType {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            EventTabType::Schedule => "schedule",
+            EventTabType::Participant => "participant",
+            EventTabType::Budget => "budget",
+            EventTabType::Committee => "committee",
+        }
+    }
+
+    pub fn from_str(s: &str) -> Result<Self, String> {
+        match s {
+            "schedule" => Ok(EventTabType::Schedule),
+            "participant" => Ok(EventTabType::Participant),
+            "budget" => Ok(EventTabType::Budget),
+            "committee" => Ok(EventTabType::Committee),
+            _ => Err(format!("Invalid tab type: {}", s)),
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct EventTabItem {
+    pub id: String,
+    pub event_id: String,
+    pub tab_type: EventTabType,
+    pub label: String,
+    pub position: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings: Option<ParticipantTabSettings>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -119,14 +159,14 @@ mod tests {
     }
 
     #[test]
-    fn test_event_settings_default() {
-        let default_settings = EventSettings::default();
+    fn test_participant_tab_settings_default() {
+        let default_settings = ParticipantTabSettings::default();
         assert!(default_settings.groups_enabled);
 
-        let parsed: EventSettings = serde_json::from_str("{}").unwrap();
+        let parsed: ParticipantTabSettings = serde_json::from_str("{}").unwrap();
         assert!(parsed.groups_enabled);
 
-        let parsed_disabled: EventSettings = serde_json::from_str(r#"{"groupsEnabled": false}"#).unwrap();
+        let parsed_disabled: ParticipantTabSettings = serde_json::from_str(r#"{"groupsEnabled": false}"#).unwrap();
         assert!(!parsed_disabled.groups_enabled);
     }
 
@@ -137,17 +177,15 @@ mod tests {
             "name": "Design Workshop",
             "eventDate": "2026/09/20",
             "lastEdited": "2026-09-01T00:00:00Z",
-            "location": "Room 101",
-            "settings": { "groupsEnabled": true }
+            "location": "Room 101"
         }"#;
 
         let item: EventItem = serde_json::from_str(json).expect("Deserialization failed");
         assert_eq!(item.id, "evt-123");
         assert_eq!(item.name, "Design Workshop");
         assert_eq!(item.location, Some("Room 101".to_string()));
-        assert!(item.settings.groups_enabled);
 
         let serialized = serde_json::to_string(&item).expect("Serialization failed");
-        assert!(serialized.contains(r#""groupsEnabled":true"#));
+        assert!(serialized.contains(r#""id":"evt-123""#));
     }
 }

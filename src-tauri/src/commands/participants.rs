@@ -6,7 +6,7 @@ use crate::models::{DbState, ParticipantItem, ParticipantRole};
 pub fn get_participants(state: State<DbState>, event_id: String) -> Result<Vec<ParticipantItem>, String> {
     let conn = state.0.lock().map_err(|e| e.to_string())?;
     let mut stmt = conn
-        .prepare("SELECT id, event_id, group_id, name, role FROM participants WHERE event_id = ?1 ORDER BY name ASC")
+        .prepare("SELECT id, event_tab_id, group_id, name, role FROM participants WHERE event_tab_id = ?1 ORDER BY name ASC")
         .map_err(|e| e.to_string())?;
 
     let participant_iter = stmt
@@ -48,7 +48,7 @@ pub fn create_participant(state: State<DbState>, item: ParticipantItem) -> Resul
     };
 
     conn.execute(
-        "INSERT INTO participants (id, event_id, group_id, name, role) VALUES (?1, ?2, ?3, ?4, ?5)",
+        "INSERT INTO participants (id, event_tab_id, group_id, name, role) VALUES (?1, ?2, ?3, ?4, ?5)",
         params![
             item.id,
             item.event_id,
