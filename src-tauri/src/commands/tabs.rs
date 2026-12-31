@@ -117,3 +117,116 @@ pub fn delete_event_tab(state: State<DbState>, tab_id: String) -> Result<(), Str
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::init_db;
+    use rusqlite::Connection;
+
+    fn setup_db() -> Connection {
+        let conn = Connection::open_in_memory().expect("open in-memory db");
+        init_db(&conn).expect("init db");
+        conn.execute(
+            "INSERT INTO events (id, name, event_date, last_edited, location) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params!["evt-1", "Test Event", "2026-12-31", "2026-12-31", "Hall"],
+        )
+        .expect("insert event");
+        conn
+    }
+
+    #[test]
+    fn event_tab_type_roundtrip_and_invalid() {
+        for (tab_type, raw) in [
+            (EventTabType::Schedule, "schedule"),
+            (EventTabType::Participant, "participant"),
+            (EventTabType::Budget, "budget"),
+            (EventTabType::Committee, "committee"),
+        ] {
+            assert_eq!(tab_type.as_str(), raw);
+            assert_eq!(EventTabType::from_str(raw).unwrap(), tab_type);
+        }
+        assert!(EventTabType::from_str("unknown").is_err());
+    }
+
+    #[test]
+    fn participant_tab_settings_defaults_groups_enabled_true() {
+        let parsed: ParticipantTabSettings = serde_json::from_str("{}").unwrap();
+        assert!(parsed.groups_enabled);
+
+        let disabled: ParticipantTabSettings =
+            serde_json::from_str(r#"{"groupsEnabled":false}"#).unwrap();
+        assert!(!disabled.groups_enabled);
+    }
+
+    #[test]
+    fn dynamic_tabs_crud_and_cascade_delete() {
+        let conn = setup_db();
+
+        // Create schedule and participant tabs
+        conn.execute(
+            "INSERT INTO event_tabs (id, event_id, tab_type, label, position, settings) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params!["tab-1", "evt-1", "schedule", "Schedule", 1, "{}"],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO event_tabs (id, event_id, tab_type, label, position, settings) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params!["tab-2", "evt-1", "participant", "Participants", 0, r#"{"groupsEnabled":false}"#],
+        )
+        .unwrap();
+
+        // Ordered by position ASC
+        let mut stmt = conn
+            .prepare("SELECT id, tab_type, label, settings FROM event_tabs WHERE event_id = ?1 ORDER BY position ASC")
+            .unwrap();
+        let rows: Vec<(String, String, String, String)> = stmt
+            .query_map(params!["evt-1"], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            })
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        drop(stmt);
+
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].0, "tab-2");
+        assert_eq!(rows[0].1, "participant");
+        let settings: ParticipantTabSettings = serde_json::from_str(&rows[0].3).unwrap();
+        assert!(!settings.groups_enabled);
+
+        // Insert a group and participant referencing the tab
+        conn.execute(
+            "INSERT INTO groups (id, event_tab_id, name, position) VALUES (?1, ?2, ?3, ?4)",
+            params!["grp-1", "tab-2", "Alpha", 0],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO participants (id, event_tab_id, group_id, name, role) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params!["p-1", "tab-2", "grp-1", "Alice", "member"],
+        )
+        .unwrap();
+
+        // Update label & position
+        conn.execute(
+            "UPDATE event_tabs SET label = ?1, position = ?2 WHERE id = ?3",
+            params!["Roster", 2, "tab-2"],
+        )
+        .unwrap();
+        let updated_label: String = conn
+            .query_row("SELECT label FROM event_tabs WHERE id = ?1", params!["tab-2"], |r| r.get(0))
+            .unwrap();
+        assert_eq!(updated_label, "Roster");
+
+        // Deleting tab cascades to groups and participants
+        conn.execute("DELETE FROM event_tabs WHERE id = ?1", params!["tab-2"])
+            .unwrap();
+        let group_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM groups WHERE event_tab_id = ?1", params!["tab-2"], |r| r.get(0))
+            .unwrap();
+        let participant_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM participants WHERE event_tab_id = ?1", params!["tab-2"], |r| r.get(0))
+            .unwrap();
+        assert_eq!(group_count, 0);
+        assert_eq!(participant_count, 0);
+    }
+}
